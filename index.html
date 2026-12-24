@@ -96,14 +96,36 @@
       background: var(--panel-2);
       color: #fde68a;
       font-size: 12px;
+      line-height: 1.4;
       display: none;
     }
+    .forecast-head,
     .forecast-row {
-      display: flex;
-      justify-content: space-between;
+      display: grid;
+      grid-template-columns: 1.35fr 0.55fr 1fr 0.9fr;
+      align-items: center;
+      gap: 6px;
       padding: 8px 0;
+      font-size: 13px;
+    }
+    .forecast-head {
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+    .forecast-row {
       border-top: 1px solid var(--border);
-      font-size: 14px;
+    }
+    .forecast-head span:nth-child(2),
+    .forecast-row span:nth-child(2) {
+      text-align: center;
+    }
+    .forecast-head span:last-child,
+    .forecast-row span:last-child {
+      text-align: right;
     }
     .qr-box {
       display: flex;
@@ -157,6 +179,7 @@
         <div class="area">CURRENT WEATHER &amp; FORECAST (MYOKO / NOJIRI)</div>
         <div class="weather-now" id="wx-temp">--°C</div>
         <div class="sub" id="wx-desc">Loading forecast...</div>
+        <div class="sub" id="wx-snow24">24h snowfall (area): -- cm</div>
         <div class="wx-tip" id="wx-tip"></div>
         <div id="wx-forecast" style="margin-top:10px;"></div>
       </div>
@@ -345,8 +368,9 @@
         const url =
           "https://api.open-meteo.com/v1/forecast?latitude=36.88&longitude=138.18" +
           "&current=temperature_2m,wind_speed_10m,weather_code" +
+          "&hourly=snowfall" +
           "&daily=weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum" +
-          "&timezone=Asia%2FTokyo&forecast_days=3";
+          "&timezone=Asia%2FTokyo&forecast_days=3&past_days=1";
         const res = await fetch(url);
         const data = await res.json();
         const cur = data.current;
@@ -357,26 +381,53 @@
         document.getElementById("wx-desc").textContent =
           nowWx.label + " • Wind " + Math.round(cur.wind_speed_10m) + " km/h";
 
+        let snow24 = 0;
+        if (data.hourly && Array.isArray(data.hourly.time) && Array.isArray(data.hourly.snowfall)) {
+          const nowPrefix = cur.time ? cur.time.slice(0, 13) : "";
+          let endIdx = data.hourly.time.findIndex(function (t) { return t.indexOf(nowPrefix) === 0; });
+          if (endIdx === -1) endIdx = data.hourly.snowfall.length - 1;
+          const startIdx = Math.max(0, endIdx - 23);
+          for (let i = startIdx; i <= endIdx; i++) {
+            snow24 += Number(data.hourly.snowfall[i] || 0);
+          }
+        }
+        const snow24El = document.getElementById("wx-snow24");
+        if (snow24El) {
+          snow24El.textContent = "24h snowfall (area): " + snow24.toFixed(1) + " cm";
+        }
+
         const tipEl = document.getElementById("wx-tip");
         if (cur.weather_code === 3 || cur.weather_code === 45 || cur.weather_code === 48) {
-          tipEl.textContent = "Have a BLAST & take care TODAY — your ELAN Team 🏔️";
+          tipEl.textContent =
+            "Have a blast & take care out on the piste — your ELAN Team 🏔️🏂🎿⛷️";
           tipEl.style.display = "block";
         } else {
           tipEl.style.display = "none";
         }
 
+        const head =
+          '<div class="forecast-head">' +
+            '<span>Day</span>' +
+            '<span>Sky</span>' +
+            '<span>Low / High</span>' +
+            '<span>Snowfall</span>' +
+          '</div>';
+
         const rows = data.daily.time.map(function (d, i) {
           const dayWx = describeWeather(data.daily.weather_code[i]);
           const snow = Number(data.daily.snowfall_sum[i] || 0).toFixed(1);
+          const dayName = new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday: "short" });
           return (
             '<div class="forecast-row">' +
-              '<span>' + d.slice(5) + " " + dayWx.icon + '</span>' +
+              '<span>' + dayName + " " + d.slice(5) + '</span>' +
+              '<span>' + dayWx.icon + '</span>' +
               '<span>' + Math.round(data.daily.temperature_2m_min[i]) + "° / " + Math.round(data.daily.temperature_2m_max[i]) + '°C</span>' +
               '<span>' + snow + ' cm</span>' +
             '</div>'
           );
         }).join("");
-        document.getElementById("wx-forecast").innerHTML = rows;
+
+        document.getElementById("wx-forecast").innerHTML = head + rows;
       } catch (e) {
         document.getElementById("wx-desc").textContent = "Forecast offline — check network";
       }
