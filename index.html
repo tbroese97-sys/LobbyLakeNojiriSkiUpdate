@@ -344,4 +344,52 @@
       try {
         const url =
           "https://api.open-meteo.com/v1/forecast?latitude=36.88&longitude=138.18" +
-          "&current=temperature_2m,wind
+          "&current=temperature_2m,wind_speed_10m,weather_code" +
+          "&daily=weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum" +
+          "&timezone=Asia%2FTokyo&forecast_days=3";
+        const res = await fetch(url);
+        const data = await res.json();
+        const cur = data.current;
+        const nowWx = describeWeather(cur.weather_code);
+
+        document.getElementById("wx-temp").textContent =
+          nowWx.icon + " " + Math.round(cur.temperature_2m) + "°C";
+        document.getElementById("wx-desc").textContent =
+          nowWx.label + " • Wind " + Math.round(cur.wind_speed_10m) + " km/h";
+
+        const tipEl = document.getElementById("wx-tip");
+        if (cur.weather_code === 3 || cur.weather_code === 45 || cur.weather_code === 48) {
+          tipEl.textContent = "Flat light / low visibility — low-light goggle lenses recommended.";
+          tipEl.style.display = "block";
+        } else {
+          tipEl.style.display = "none";
+        }
+
+        const rows = data.daily.time.map(function (d, i) {
+          const dayWx = describeWeather(data.daily.weather_code[i]);
+          const snow = Number(data.daily.snowfall_sum[i] || 0).toFixed(1);
+          return (
+            '<div class="forecast-row">' +
+              '<span>' + d.slice(5) + " " + dayWx.icon + '</span>' +
+              '<span>' + Math.round(data.daily.temperature_2m_min[i]) + "° / " + Math.round(data.daily.temperature_2m_max[i]) + '°C</span>' +
+              '<span>' + snow + ' cm</span>' +
+            '</div>'
+          );
+        }).join("");
+        document.getElementById("wx-forecast").innerHTML = rows;
+      } catch (e) {
+        document.getElementById("wx-desc").textContent = "Forecast offline — check network";
+      }
+    }
+    loadWeather();
+    setInterval(loadWeather, 15 * 60 * 1000);
+
+    function tick() {
+      document.getElementById("clock").textContent =
+        new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+    tick();
+    setInterval(tick, 15000);
+  </script>
+</body>
+</html>
