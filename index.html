@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Hotel Lobby — Myoko &amp; Nojiri Snow Board</title>
+  <style>
+    :root {
+      --bg: #070d18;
+      --panel: #101b2e;
+      --panel-2: #16243d;
+      --border: #273a5c;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --open-bg: #14532d; --open-fg: #86efac;
+      --hold-bg: #713f12; --hold-fg: #fde047;
+      --closed-bg: #7f1d1d; --closed-fg: #fca5a5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 18px 28px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { font-size: 22px; font-weight: 700; letter-spacing: 0.2px; }
+    .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .clock { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 2.3fr 1fr;
+      gap: 20px;
+      padding: 22px 28px;
+      flex: 1;
+    }
+    .resorts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      align-content: start;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+    }
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .card h2 { margin: 0; font-size: 18px; }
+    .area { color: var(--muted); font-size: 12px; margin-top: 3px; }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .OPEN { background: var(--open-bg); color: var(--open-fg); }
+    .HOLD { background: var(--hold-bg); color: var(--hold-fg); }
+    .CLOSED { background: var(--closed-bg); color: var(--closed-fg); }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+      font-size: 14px;
+    }
+    .metric { background: var(--panel-2); border-radius: 8px; padding: 8px 10px; }
+    .metric span { display: block; color: var(--muted); font-size: 11px; }
+    .note { margin: 10px 0 0; color: #cbd5e1; font-size: 13px; }
+
+    .sidebar { display: flex; flex-direction: column; gap: 16px; }
+    .weather-now { font-size: 36px; font-weight: 800; margin: 6px 0; }
+    .forecast-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 0;
+      border-top: 1px solid var(--border);
+      font-size: 14px;
+    }
+    .qr-box {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      margin-top: 10px;
+    }
+    .qr-box canvas {
+      background: #fff;
+      padding: 6px;
+      border-radius: 8px;
+      width: 116px;
+      height: 116px;
+      flex: 0 0 auto;
+    }
+    .shuttle-url {
+      word-break: break-all;
+      font-size: 12px;
+      color: #93c5fd;
+      margin-top: 6px;
+    }
+
+    footer {
+      padding: 12px 28px;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="brand">Snow &amp; Lift Conditions — Myoko &amp; Nojiri</div>
+      <div class="sub" id="updated-label">Lift &amp; snow sheet: manual morning check</div>
+    </div>
+    <div class="clock" id="clock">--:--</div>
+  </header>
+
+  <main class="layout">
+    <section class="resorts-grid" id="resorts"></section>
+
+    <aside class="sidebar">
+      <div class="card">
+        <div class="area">CURRENT WEATHER &amp; FORECAST (MYOKO / NOJIRI)</div>
+        <div class="weather-now" id="wx-temp">--°C</div>
+        <div class="sub" id="wx-desc">Loading forecast...</div>
+        <div id="wx-forecast" style="margin-top:10px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="area">HOTEL SHUTTLE SERVICE</div>
+        <h2 style="margin:4px 0 0;font-size:18px;">Scan for Timetable &amp; Requests</h2>
+        <div class="qr-box">
+          <canvas id="qr" width="116" height="116" aria-label="Hotel Shuttle QR Code"></canvas>
+          <div>
+            <div class="note" style="margin:0;">Opens our separate shuttle schedule / spreadsheet on your phone.</div>
+            <div class="shuttle-url" id="shuttle-link-text"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    <span>Tip: Ask reception for live shuttle pickup confirmation during storms.</span>
+    <span id="wx-source">Weather: Open-Meteo</span>
+  </footer>
+
+  <script>
+    // 1. Replace with your separate Shuttle App or Google Sheet URL
+    const SHUTTLE_URL = "https://docs.google.com/spreadsheets/d/YOUR_SHUTTLE_SHEET_ID/edit";
+
+    // 2. Update lift status & snow depths (or replace with a fetched CSV/JSON feed)
+    const RESORTS = [
+      { name: "Akakura (Onsen & Kanko)", area: "Mt. Myoko", status: "OPEN", lifts: "Check bulletin", snowBase: "— cm", snow24h: "— cm", note: "Verify upper gondolas on wind days" },
+      { name: "Myoko Suginohara", area: "Mt. Myoko", status: "OPEN", lifts: "Check bulletin", snowBase: "— cm", snow24h: "— cm", note: "Long groomers & lower runs" },
+      { name: "Ikenotaira Onsen", area: "Mt. Myoko", status: "HOLD", lifts: "Check bulletin", snowBase: "— cm", snow24h: "— cm", note: "Family slopes & snow park" },
+      { name: "Tangram Ski Circus", area: "Mt. Madarao", status: "CLOSED", lifts: "Confirm resort", snowBase: "— cm", snow24h: "— cm", note: "Confirm Tangram vs Tengendai" },    
+	{ name: "Madarao Kogen", area: "Add-on", status: "OPEN", lifts: "Check bulletin", snowBase: "— cm", snow24h: "— cm", note: "Tree runs across ridge" }
+    ];
+      { name: "Kurohime Kogen", area: "Mt. Kurohime", status: "OPEN", lifts: "Check bulletin", snowBase: "— cm", snow24h: "— cm", note: "Nearby Lake Nojiri option" },
+  
+
+    document.getElementById("resorts").innerHTML = RESORTS.map(r => `
+      <article class="card">
+        <div class="card-top">
+          <div>
+            <h2>${r.name}</h2>
+            <div class="area">${r.area} • Lifts: ${r.lifts}</div>
+          </div>
+          <span class="badge ${r.status}">${r.status}</span>
+        </div>
+        <div class="metrics">
+          <div class="metric"><span>Snow Depth</span>${r.snowBase}</div>
+          <div class="metric"><span>24h Snow</span>${r.snow24h}</div>
+        </div>
+        <p class="note">${r.note}</p>
+      </article>
+    `).join("");
+
+    // Simple visual placeholder block matrix for lobby QR (swap for qrcode.js if you need guaranteed camera scans at distance)
+    const canvas = document.getElementById("qr");
+    const ctx = canvas.getContext("2d");
+    document.getElementById("shuttle-link-text").textContent = SHUTTLE_URL;
+    function drawDemoMatrix(text) {
+      const n = 21, cell = Math.floor(canvas.width / n);
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      let hash = 2166136261;
+      for (let i = 0; i < text.length; i++) { hash ^= text.charCodeAt(i); hash = Math.imul(hash, 16777619); }
+      ctx.fillStyle = "#0f172a";
+      for (let y = 0; y < n; y++) {
+        for (let x = 0; x < n; x++) {
+          const finder = (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
+          const bit = finder ? ((x === 0 || x === 6 || y === 0 || y === 6 || (x >= 2 && x <= 4 && y >= 2 && y <= 4)) ? 1 : 0)
+                             : (((hash >>> ((x + y * 7) % 24)) ^ (x * 13 + y * 29)) & 1);
+          if (bit) ctx.fillRect(x * cell, y * cell, cell - 1, cell - 1);
+        }
+      }
+    }
+    drawDemoMatrix(SHUTTLE_URL);
+
+    // Current weather + 3-day forecast (Myoko / Shinano area)
+    async function loadWeather() {
+      try {
+        const url = "https://api.open-meteo.com/v1/forecast?latitude=36.88&longitude=138.18&current=temperature_2m,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum&timezone=Asia%2FTokyo&forecast_days=3";
+        const res = await fetch(url);
+        const data = await res.json();
+        const cur = data.current;
+        document.getElementById("wx-temp").textContent = `${Math.round(cur.temperature_2m)}°C`;
+        document.getElementById("wx-desc").textContent = `Wind ${Math.round(cur.wind_speed_10m)} km/h • Code ${cur.weather_code}`;
+
+        const rows = data.daily.time.map((d, i) => `
+          <div class="forecast-row">
+            <span>${d.slice(5)}</span>
+            <span>${Math.round(data.daily.temperature_2m_min[i])}° / ${Math.round(data.daily.temperature_2m_max[i])}°C</span>
+            <span>${data.daily.snowfall_sum[i]} cm</span>
+          </div>
+        `).join("");
+        document.getElementById("wx-forecast").innerHTML = rows;
+      } catch {
+        document.getElementById("wx-desc").textContent = "Forecast offline — check network";
+      }
+    }
+    loadWeather();
+    setInterval(loadWeather, 15 * 60 * 1000);
+
+    const tick = () => {
+      document.getElementById("clock").textContent =
+        new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    };
+    tick();
+    setInterval(tick, 15000);
+  </script>
+</body>
+</html>
