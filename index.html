@@ -89,6 +89,15 @@
 
     .sidebar { display: flex; flex-direction: column; gap: 16px; }
     .weather-now { font-size: 36px; font-weight: 800; margin: 6px 0; }
+    .wx-tip {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      color: #fde68a;
+      font-size: 12px;
+      display: none;
+    }
     .forecast-row {
       display: flex;
       justify-content: space-between;
@@ -148,6 +157,7 @@
         <div class="area">CURRENT WEATHER &amp; FORECAST (MYOKO / NOJIRI)</div>
         <div class="weather-now" id="wx-temp">--°C</div>
         <div class="sub" id="wx-desc">Loading forecast...</div>
+        <div class="wx-tip" id="wx-tip"></div>
         <div id="wx-forecast" style="margin-top:10px;"></div>
       </div>
 
@@ -173,7 +183,8 @@
   <script>
     // 1. Replace with your separate Shuttle App or Google Sheet URL
     const SHUTTLE_URL = "https://docs.google.com/spreadsheets/d/YOUR_SHUTTLE_SHEET_ID/edit";
-// 2. Published Google Sheet CSV URL (note: /pub?output=csv, NOT /pubhtml)
+
+    // 2. Published Google Sheet CSV URL
     const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTMd0UOkWH5RyaRRp0oZdeQmE3ckdZrkFfu_4XBCmZfdCROldXRpJRwxcKbpX9eWbQrvnnp3ZVoJ19L/pub?output=csv";
 
     // Backup data (shows immediately or if the TV loses Wi-Fi)
@@ -188,7 +199,8 @@
 
     function parseCsvLine(line) {
       const out = [];
-      let cur = "", inQuotes = false;
+      let cur = "";
+      let inQuotes = false;
       for (let i = 0; i < line.length; i++) {
         const ch = line[i];
         if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
@@ -200,56 +212,84 @@
       return out;
     }
 
+    function normalizeStatus(val) {
+      const s = (val || "").toUpperCase().trim();
+      if (s === "OPEN" || s.indexOf("OPEN") === 0) return "OPEN";
+      if (s === "CLOSED" || s.indexOf("CLOSE") === 0) return "CLOSED";
+      return "HOLD";
+    }
+
     function renderResorts(rows) {
-      document.getElementById("resorts").innerHTML = rows.map(r => {
-        const status = ["OPEN", "HOLD", "CLOSED"].includes((r.status || "").toUpperCase())
-          ? r.status.toUpperCase()
-          : "HOLD";
-        return `
-          <article class="card">
-            <div class="card-top">
-              <div>
-                <h2>${r.name || ""}</h2>
-                <div class="area">${r.area || ""} • Lifts: ${r.lifts || "—"}</div>
-              </div>
-              <span class="badge ${status}">${status}</span>
-            </div>
-            <div class="metrics">
-              <div class="metric"><span>Snow Depth</span>${r.snowBase || "—"}</div>
-              <div class="metric"><span>24h Snow</span>${r.snow24h || "—"}</div>
-            </div>
-            <p class="note">${r.note || ""}</p>
-          </article>
-        `;
+      const cleanRows = (rows || [])
+        .map(function (r) {
+          return {
+            name: (r.name || "").trim(),
+            area: (r.area || "").trim(),
+            status: normalizeStatus(r.status),
+            lifts: (r.lifts || "").trim(),
+            snowBase: (r.snowBase || "").trim(),
+            snow24h: (r.snow24h || "").trim(),
+            note: (r.note || "").trim()
+          };
+        })
+        .filter(function (r) {
+          if (!r.name || r.name.indexOf("http") === 0) return false;
+          const hasData = r.lifts || r.snowBase || r.snow24h || r.note || r.area;
+          return Boolean(hasData);
+        });
+
+      const html = cleanRows.map(function (r) {
+        return (
+          '<article class="card">' +
+            '<div class="card-top">' +
+              '<div>' +
+                '<h2>' + r.name + '</h2>' +
+                '<div class="area">' + (r.area || "Resort") + (r.lifts ? ' &bull; Lifts: ' + r.lifts : '') + '</div>' +
+              '</div>' +
+              '<span class="badge ' + r.status + '">' + r.status + '</span>' +
+            '</div>' +
+            '<div class="metrics">' +
+              '<div class="metric"><span>Snow Depth</span>' + (r.snowBase || "—") + '</div>' +
+              '<div class="metric"><span>24h Snow</span>' + (r.snow24h || "—") + '</div>' +
+            '</div>' +
+            (r.note ? '<p class="note">' + r.note + '</p>' : '') +
+          '</article>'
+        );
       }).join("");
+
+      document.getElementById("resorts").innerHTML =
+        html || '<article class="card"><h2>No valid resort rows in sheet</h2></article>';
     }
 
     async function loadSheetResorts() {
       try {
-        const res = await fetch(`${SHEET_CSV_URL}&_t=${Date.now()}`, { cache: "no-store" });
+        const sep = SHEET_CSV_URL.indexOf("?") === -1 ? "?" : "&";
+        const res = await fetch(SHEET_CSV_URL + sep + "_t=" + Date.now(), { cache: "no-store" });
         const text = await res.text();
-        const lines = text.split(/\r?\n/).filter(Boolean);
+        const lines = text.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
         if (lines.length < 2) return;
-        const headers = parseCsvLine(lines[0]);
-        const rows = lines.slice(1).map(line => {
+
+        const headers = parseCsvLine(lines[0]).map(function (h) { return h.trim(); });
+        const rows = lines.slice(1).map(function (line) {
           const vals = parseCsvLine(line);
-          return Object.fromEntries(headers.map((h, idx) => [h, vals[idx] || ""]));
+          const obj = {};
+          headers.forEach(function (h, idx) { obj[h] = vals[idx] || ""; });
+          return obj;
         });
-        if (rows.length) {
-          renderResorts(rows);
-          document.getElementById("updated-label").textContent =
-            `Sheet synced at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
-        }
+
+        renderResorts(rows);
+        document.getElementById("updated-label").textContent =
+          "Sheet synced at " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       } catch (e) {
         console.warn("Sheet sync failed, using fallback", e);
       }
     }
 
-    // Show fallback immediately, then pull live Google Sheet data every 10 minutes
     renderResorts(RESORTS);
     loadSheetResorts();
     setInterval(loadSheetResorts, 10 * 60 * 1000);
-    // Simple visual placeholder block matrix for lobby QR (swap for qrcode.js if you need guaranteed camera scans at distance)
+
+    // Simple visual placeholder block matrix for lobby QR (swap for qrcode.js or a PNG for real guest scans)
     const canvas = document.getElementById("qr");
     const ctx = canvas.getContext("2d");
     document.getElementById("shuttle-link-text").textContent = SHUTTLE_URL;
@@ -270,37 +310,38 @@
     }
     drawDemoMatrix(SHUTTLE_URL);
 
-    // Current weather + 3-day forecast (Myoko / Shinano area)
+    // WMO weather codes + lobby advisory
+    const WMO_CODES = {
+      0:  { label: "Clear sky", icon: "☀️" },
+      1:  { label: "Mainly clear", icon: "🌤️" },
+      2:  { label: "Partly cloudy", icon: "⛅" },
+      3:  { label: "Overcast", icon: "☁️" },
+      45: { label: "Fog", icon: "🌫️" },
+      48: { label: "Rime fog", icon: "🌫️" },
+      51: { label: "Light drizzle", icon: "🌦️" },
+      53: { label: "Drizzle", icon: "🌦️" },
+      55: { label: "Heavy drizzle", icon: "🌧️" },
+      61: { label: "Light rain", icon: "🌧️" },
+      63: { label: "Rain", icon: "🌧️" },
+      65: { label: "Heavy rain", icon: "🌧️" },
+      71: { label: "Light snow", icon: "🌨️" },
+      73: { label: "Snow", icon: "❄️" },
+      75: { label: "Heavy snow", icon: "❄️" },
+      77: { label: "Snow grains", icon: "🌨️" },
+      80: { label: "Rain showers", icon: "🌦️" },
+      81: { label: "Rain showers", icon: "🌧️" },
+      82: { label: "Heavy showers", icon: "⛈️" },
+      85: { label: "Snow showers", icon: "🌨️" },
+      86: { label: "Heavy snow showers", icon: "❄️" },
+      95: { label: "Thunderstorm", icon: "⛈️" }
+    };
+
+    function describeWeather(code) {
+      return WMO_CODES[code] || { label: "Conditions #" + code, icon: "🌡️" };
+    }
+
     async function loadWeather() {
       try {
-        const url = "https://api.open-meteo.com/v1/forecast?latitude=36.88&longitude=138.18&current=temperature_2m,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum&timezone=Asia%2FTokyo&forecast_days=3";
-        const res = await fetch(url);
-        const data = await res.json();
-        const cur = data.current;
-        document.getElementById("wx-temp").textContent = `${Math.round(cur.temperature_2m)}°C`;
-        document.getElementById("wx-desc").textContent = `Wind ${Math.round(cur.wind_speed_10m)} km/h • Code ${cur.weather_code}`;
-
-        const rows = data.daily.time.map((d, i) => `
-          <div class="forecast-row">
-            <span>${d.slice(5)}</span>
-            <span>${Math.round(data.daily.temperature_2m_min[i])}° / ${Math.round(data.daily.temperature_2m_max[i])}°C</span>
-            <span>${data.daily.snowfall_sum[i]} cm</span>
-          </div>
-        `).join("");
-        document.getElementById("wx-forecast").innerHTML = rows;
-      } catch {
-        document.getElementById("wx-desc").textContent = "Forecast offline — check network";
-      }
-    }
-    loadWeather();
-    setInterval(loadWeather, 15 * 60 * 1000);
-
-    const tick = () => {
-      document.getElementById("clock").textContent =
-        new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    };
-    tick();
-    setInterval(tick, 15000);
-  </script>
-</body>
-</html>
+        const url =
+          "https://api.open-meteo.com/v1/forecast?latitude=36.88&longitude=138.18" +
+          "&current=temperature_2m,wind
