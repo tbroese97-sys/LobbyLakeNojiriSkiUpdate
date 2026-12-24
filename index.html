@@ -173,35 +173,82 @@
   <script>
     // 1. Replace with your separate Shuttle App or Google Sheet URL
     const SHUTTLE_URL = "https://docs.google.com/spreadsheets/d/YOUR_SHUTTLE_SHEET_ID/edit";
+// 2. Published Google Sheet CSV URL (note: /pub?output=csv, NOT /pubhtml)
+    const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTMd0UOkWH5RyaRRp0oZdeQmE3ckdZrkFfu_4XBCmZfdCROldXRpJRwxcKbpX9eWbQrvnnp3ZVoJ19L/pub?output=csv";
 
-    // 2. Update lift status & snow depths (or replace with a fetched CSV/JSON feed)
+    // Backup data (shows immediately or if the TV loses Wi-Fi)
     const RESORTS = [
       { name: "Akakura (Onsen & Kanko)", area: "Mt. Myoko", status: "OPEN", lifts: "Check bulletin", snowBase: "— cm", snow24h: "— cm", note: "Verify upper gondolas on wind days" },
       { name: "Myoko Suginohara", area: "Mt. Myoko", status: "OPEN", lifts: "Check bulletin", snowBase: "— cm", snow24h: "— cm", note: "Long groomers & lower runs" },
       { name: "Ikenotaira Onsen", area: "Mt. Myoko", status: "HOLD", lifts: "Check bulletin", snowBase: "— cm", snow24h: "— cm", note: "Family slopes & snow park" },
-      { name: "Tangram Ski Circus", area: "Mt. Madarao", status: "CLOSED", lifts: "Confirm resort", snowBase: "— cm", snow24h: "— cm", note: "Confirm Tangram vs Tengendai" },    
-	{ name: "Madarao Kogen", area: "Add-on", status: "OPEN", lifts: "Check bulletin", snowBase: "— cm", snow24h: "— cm", note: "Tree runs across ridge" }
+      { name: "Tangram Ski Circus", area: "Mt. Madarao", status: "CLOSED", lifts: "Confirm resort", snowBase: "— cm", snow24h: "— cm", note: "Linked with Madarao Kogen on ridge days" },
+      { name: "Madarao Kogen", area: "Mt. Madarao", status: "OPEN", lifts: "Check bulletin", snowBase: "— cm", snow24h: "— cm", note: "Tree runs across ridge" },
+      { name: "Kurohime Kogen", area: "Mt. Kurohime", status: "OPEN", lifts: "Check bulletin", snowBase: "— cm", snow24h: "— cm", note: "Nearby Lake Nojiri option" }
     ];
-      { name: "Kurohime Kogen", area: "Mt. Kurohime", status: "OPEN", lifts: "Check bulletin", snowBase: "— cm", snow24h: "— cm", note: "Nearby Lake Nojiri option" },
-  
 
-    document.getElementById("resorts").innerHTML = RESORTS.map(r => `
-      <article class="card">
-        <div class="card-top">
-          <div>
-            <h2>${r.name}</h2>
-            <div class="area">${r.area} • Lifts: ${r.lifts}</div>
-          </div>
-          <span class="badge ${r.status}">${r.status}</span>
-        </div>
-        <div class="metrics">
-          <div class="metric"><span>Snow Depth</span>${r.snowBase}</div>
-          <div class="metric"><span>24h Snow</span>${r.snow24h}</div>
-        </div>
-        <p class="note">${r.note}</p>
-      </article>
-    `).join("");
+    function parseCsvLine(line) {
+      const out = [];
+      let cur = "", inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+        else if (ch === '"') { inQuotes = !inQuotes; }
+        else if (ch === "," && !inQuotes) { out.push(cur.trim()); cur = ""; }
+        else { cur += ch; }
+      }
+      out.push(cur.trim());
+      return out;
+    }
 
+    function renderResorts(rows) {
+      document.getElementById("resorts").innerHTML = rows.map(r => {
+        const status = ["OPEN", "HOLD", "CLOSED"].includes((r.status || "").toUpperCase())
+          ? r.status.toUpperCase()
+          : "HOLD";
+        return `
+          <article class="card">
+            <div class="card-top">
+              <div>
+                <h2>${r.name || ""}</h2>
+                <div class="area">${r.area || ""} • Lifts: ${r.lifts || "—"}</div>
+              </div>
+              <span class="badge ${status}">${status}</span>
+            </div>
+            <div class="metrics">
+              <div class="metric"><span>Snow Depth</span>${r.snowBase || "—"}</div>
+              <div class="metric"><span>24h Snow</span>${r.snow24h || "—"}</div>
+            </div>
+            <p class="note">${r.note || ""}</p>
+          </article>
+        `;
+      }).join("");
+    }
+
+    async function loadSheetResorts() {
+      try {
+        const res = await fetch(`${SHEET_CSV_URL}&_t=${Date.now()}`, { cache: "no-store" });
+        const text = await res.text();
+        const lines = text.split(/\r?\n/).filter(Boolean);
+        if (lines.length < 2) return;
+        const headers = parseCsvLine(lines[0]);
+        const rows = lines.slice(1).map(line => {
+          const vals = parseCsvLine(line);
+          return Object.fromEntries(headers.map((h, idx) => [h, vals[idx] || ""]));
+        });
+        if (rows.length) {
+          renderResorts(rows);
+          document.getElementById("updated-label").textContent =
+            `Sheet synced at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+        }
+      } catch (e) {
+        console.warn("Sheet sync failed, using fallback", e);
+      }
+    }
+
+    // Show fallback immediately, then pull live Google Sheet data every 10 minutes
+    renderResorts(RESORTS);
+    loadSheetResorts();
+    setInterval(loadSheetResorts, 10 * 60 * 1000);
     // Simple visual placeholder block matrix for lobby QR (swap for qrcode.js if you need guaranteed camera scans at distance)
     const canvas = document.getElementById("qr");
     const ctx = canvas.getContext("2d");
